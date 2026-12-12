@@ -32,6 +32,7 @@ def backend_config(
     max_upload_mb: int = 1,
     session_days: int = 14,
     public_sites_url: str = "http://127.0.0.1:35841",
+    port_80_site: bool = True,
 ) -> BackendConfig:
     """A backend configuration over `data_dir`; `admin` is the bootstrap pair, or None for no account."""
     return BackendConfig(
@@ -43,6 +44,7 @@ def backend_config(
         admin_password=None if admin is None else admin[1],
         max_upload_mb=max_upload_mb,
         session_days=session_days,
+        port_80_site=port_80_site,
     )
 
 

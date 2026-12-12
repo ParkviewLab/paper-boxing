@@ -41,6 +41,8 @@ from paper_boxing.common.schema import (
     FileListing,
     LoginRequest,
     LoginResponse,
+    Port80Site,
+    SetPort80SiteRequest,
     Site,
     SiteList,
     TokenCreated,
@@ -126,7 +128,11 @@ def _site(backend: Backend, slug: str) -> SiteRow:
     return site
 
 
-def _public_site(backend: Backend, site: SiteRow) -> Site:
+def _public_site(backend: Backend, site: SiteRow, picked: str | None = None) -> Site:
+    """The site as the contract gives it; `picked` is the port 80 site's slug, read once by a caller that
+    lists several sites, and read here otherwise."""
+    if picked is None:
+        picked = backend.port80.picked()
     file_count, size = backend.storage.site_totals(site.slug)
     return Site(
         slug=site.slug,
@@ -135,6 +141,7 @@ def _public_site(backend: Backend, site: SiteRow) -> Site:
         created_at=site.created_at,
         file_count=file_count,
         bytes=size,
+        port_80=site.slug == picked,
     )
 
 
@@ -190,7 +197,10 @@ def register_routes(app: FastAPI) -> None:
     @app.get(route("list_sites").path, response_model=SiteList, tags=["sites"])
     async def list_sites(request: Request, _: Annotated[Actor, Depends(requires("list_sites"))]) -> SiteList:
         backend = _backend(request)
-        sites = await run_in_threadpool(lambda: [_public_site(backend, s) for s in backend.db.list_sites()])
+        picked = backend.port80.picked()
+        sites = await run_in_threadpool(
+            lambda: [_public_site(backend, s, picked) for s in backend.db.list_sites()]
+        )
         return SiteList(sites=sites)
 
     @app.post(route("create_site").path, response_model=Site, status_code=201, tags=["sites"])
@@ -224,9 +234,40 @@ def register_routes(app: FastAPI) -> None:
         site = _site(backend, slug)
         if confirm != site.slug:
             raise ApiError(400, ErrorCode.CONFIRM_MISMATCH, f"pass ?confirm={site.slug} to delete the site")
-        await backend.storage.delete_site(site.slug)
+        async with backend.port80.hold():  # the pick lock first, then the site's lock in delete_site
+            await backend.storage.delete_site(site.slug)
+            backend.port80.forget_if_picked(site.slug)
         audit(request, "delete_site", site=site.slug)
         return Response(status_code=204)
+
+    # ---- the port 80 site ----
+
+    @app.get(route("get_port_80_site").path, response_model=Port80Site, tags=["port 80 site"])
+    async def get_port_80_site(
+        request: Request, _: Annotated[Actor, Depends(requires("get_port_80_site"))]
+    ) -> Port80Site:
+        return _backend(request).port80.state()
+
+    @app.put(route("set_port_80_site").path, response_model=Port80Site, tags=["port 80 site"])
+    async def set_port_80_site(
+        body: SetPort80SiteRequest,
+        request: Request,
+        _: Annotated[Actor, Depends(requires("set_port_80_site"))],
+    ) -> Port80Site:
+        backend = _backend(request)
+        if backend.port80.enabled:
+            _site(backend, body.slug)  # 404 for an unknown or impossible slug before the lock is taken
+        state = await backend.port80.set(body.slug)
+        audit(request, "set_port_80_site", site=body.slug)
+        return state
+
+    @app.delete(route("clear_port_80_site").path, response_model=Port80Site, tags=["port 80 site"])
+    async def clear_port_80_site(
+        request: Request, _: Annotated[Actor, Depends(requires("clear_port_80_site"))]
+    ) -> Port80Site:
+        state = await _backend(request).port80.clear()
+        audit(request, "clear_port_80_site")
+        return state
 
     # ---- files and folders ----
 

@@ -35,7 +35,15 @@ from starlette.responses import JSONResponse
 from paper_boxing.common.config import DEFAULT_PUBLIC_SITES_URL
 from paper_boxing.common.errors import ApiError, install_error_handlers
 from paper_boxing.common.naming import path_name, path_parent, slug_from_name, validate_site_path
-from paper_boxing.common.routes import VIA_HEADER, Access, RouteSpec, access_allows, route, site_url
+from paper_boxing.common.routes import (
+    PORT_80_DISABLED_MESSAGE,
+    VIA_HEADER,
+    Access,
+    RouteSpec,
+    access_allows,
+    route,
+    site_url,
+)
 from paper_boxing.common.schema import (
     ChangePasswordRequest,
     CreateSiteRequest,
@@ -48,6 +56,8 @@ from paper_boxing.common.schema import (
     Health,
     LoginRequest,
     LoginResponse,
+    Port80Site,
+    SetPort80SiteRequest,
     Site,
     SiteList,
     Token,
@@ -177,6 +187,8 @@ class FakeState:
     secrets: dict[str, str] = field(default_factory=dict)  # bearer secret -> token id
     sites: dict[str, FakeSite] = field(default_factory=dict)
     requests: list[RecordedRequest] = field(default_factory=list)
+    port_80_enabled: bool = True
+    port_80_slug: str | None = None
 
     # ---- helpers for tests ----
 
@@ -256,7 +268,11 @@ class FakeState:
             created_at=site.created_at,
             file_count=len(site.files),
             bytes=sum(len(f.content) for f in site.files.values()),
+            port_80=site.slug == self.port_80_slug,
         )
+
+    def port_80(self) -> Port80Site:
+        return Port80Site(enabled=self.port_80_enabled, slug=self.port_80_slug)
 
     def requests_for(self, token_id: str) -> list[RecordedRequest]:
         return [r for r in self.requests if r.token_id == token_id]
@@ -359,12 +375,15 @@ def create_fake_backend(
     max_upload_mb: int = 200,
     session_days: int = 14,
     admin: tuple[str, str] | None = ("admin", "admin-password"),
+    port_80_site: bool = True,
 ) -> FastAPI:
-    """Build a fresh fake backend. `admin` is the bootstrap account (username, password), or None for no account."""
+    """Build a fresh fake backend. `admin` is the bootstrap account (username, password), or None for no account.
+    `port_80_site` is the backend's PAPER_BOXING_PORT_80_SITE."""
     state = FakeState(
         public_sites_url=public_sites_url.rstrip("/"),
         max_upload_bytes=max_upload_mb * 1024 * 1024,
         session_days=session_days,
+        port_80_enabled=port_80_site,
     )
     if admin is not None:
         state.add_user(*admin)
@@ -441,7 +460,35 @@ def create_fake_backend(
         if confirm != site.slug:
             raise ApiError(400, ErrorCode.CONFIRM_MISMATCH, f"pass ?confirm={site.slug} to delete the site")
         del state.sites[slug]
+        if state.port_80_slug == slug:
+            state.port_80_slug = None
         return Response(status_code=204)
+
+    # ---- the port 80 site ----
+
+    def _port_80_enabled() -> None:
+        if not state.port_80_enabled:
+            raise ApiError(409, ErrorCode.FEATURE_DISABLED, PORT_80_DISABLED_MESSAGE)
+
+    @app.get(route("get_port_80_site").path, response_model=Port80Site)
+    async def get_port_80_site(_: Annotated[FakeToken, Depends(_requires("get_port_80_site"))]) -> Port80Site:
+        return state.port_80()
+
+    @app.put(route("set_port_80_site").path, response_model=Port80Site)
+    async def set_port_80_site(
+        body: SetPort80SiteRequest, _: Annotated[FakeToken, Depends(_requires("set_port_80_site"))]
+    ) -> Port80Site:
+        _port_80_enabled()
+        state.port_80_slug = _site(state, body.slug).slug
+        return state.port_80()
+
+    @app.delete(route("clear_port_80_site").path, response_model=Port80Site)
+    async def clear_port_80_site(
+        _: Annotated[FakeToken, Depends(_requires("clear_port_80_site"))],
+    ) -> Port80Site:
+        _port_80_enabled()
+        state.port_80_slug = None
+        return state.port_80()
 
     # ---- files and folders ----
 

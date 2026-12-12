@@ -19,6 +19,7 @@ from paper_boxing.common.config import (
     DEFAULT_HOST,
     DEFAULT_PUBLIC_SITES_URL,
     VERSION,
+    bool_env,
     int_env,
     optional_env,
     str_env,
@@ -42,6 +43,7 @@ class BackendConfig:
     admin_password: str | None
     max_upload_mb: int
     session_days: int
+    port_80_site: bool = True
 
     def __post_init__(self) -> None:
         """Refuse a configuration the service could not run under, at start, as the admin pair is."""
@@ -57,6 +59,11 @@ class BackendConfig:
     @property
     def staging_dir(self) -> Path:
         return self.data_dir / "staging"
+
+    @property
+    def port_80_link(self) -> Path:
+        """The symbolic link the site server's second server block serves at the root of port 80."""
+        return self.data_dir / "port-80-site"
 
     @property
     def database_path(self) -> Path:
@@ -78,4 +85,5 @@ def load_config() -> BackendConfig:
         admin_password=optional_env("PAPER_BOXING_ADMIN_PASSWORD"),
         max_upload_mb=int_env("PAPER_BOXING_MAX_UPLOAD_MB", 200),
         session_days=int_env("PAPER_BOXING_SESSION_DAYS", 14),
+        port_80_site=bool_env("PAPER_BOXING_PORT_80_SITE", default=True),
     )

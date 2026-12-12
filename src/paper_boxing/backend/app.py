@@ -32,6 +32,7 @@ from paper_boxing.backend.clock import Clock
 from paper_boxing.backend.config import NAME, VERSION, BackendConfig, load_config
 from paper_boxing.backend.context import Backend
 from paper_boxing.backend.db import Database
+from paper_boxing.backend.port80 import Port80
 from paper_boxing.backend.routes import register_routes
 from paper_boxing.backend.storage import Storage
 from paper_boxing.common.errors import error_response, install_error_handlers
@@ -70,22 +71,26 @@ def create_app(
                 config.sites_dir, config.staging_dir, max_upload_bytes=config.max_upload_bytes, db=db
             )
             storage.clean_staging()
+            port80 = Port80(config.port_80_link, enabled=config.port_80_site, db=db, locks=storage.locks)
+            port80.reconcile()
             accounts = Accounts(db, app_clock, session_days=config.session_days, hasher=password_hasher)
             accounts.bootstrap(config.admin_username, config.admin_password)
             purged = accounts.purge_dead_sessions()
             if purged:
                 logger.info("purged %d expired or revoked sessions", purged)
             app.state.backend = Backend(
-                config=config, clock=app_clock, db=db, accounts=accounts, storage=storage
+                config=config, clock=app_clock, db=db, accounts=accounts, storage=storage, port80=port80
             )
             logging.getLogger("uvicorn.error").info(
-                "%s v%s ready (data_dir=%s, public_sites_url=%s, max_upload_mb=%d, session_days=%d)",
+                "%s v%s ready (data_dir=%s, public_sites_url=%s, max_upload_mb=%d, session_days=%d,"
+                " port_80_site=%s)",
                 NAME,
                 VERSION,
                 config.data_dir,
                 config.public_sites_url,
                 config.max_upload_mb,
                 config.session_days,
+                "on" if config.port_80_site else "off",
             )
             yield
         finally:
