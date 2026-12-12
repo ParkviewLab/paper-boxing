@@ -31,7 +31,15 @@ CAP = 8 * 1024 * 1024  # PAPER_BOXING_MCP_MAX_FILE_MB's default, decoded
 
 BY_SCOPE = {
     Scope.READ_ONLY: ["list_sites", "list_files", "download_file"],
-    Scope.READ_WRITE: ["list_sites", "create_site", "list_files", "upload_file", "download_file"],
+    Scope.READ_WRITE: [
+        "list_sites",
+        "create_site",
+        "list_files",
+        "upload_file",
+        "download_file",
+        "set_port_80_site",
+        "clear_port_80_site",
+    ],
     Scope.REMOVE_DESTRUCTIVE: list(TOOL_NAMES),
 }
 
@@ -92,6 +100,8 @@ def test_tools_listed_per_scope(mcp_client: TestClient, fake_state: FakeState, s
 
 
 ABOVE_SCOPE = [
+    ("set_port_80_site", Scope.READ_ONLY, {"site": "s"}),
+    ("clear_port_80_site", Scope.READ_ONLY, {}),
     ("create_site", Scope.READ_ONLY, {"name": "Nope"}),
     ("upload_file", Scope.READ_ONLY, {"site": "s", "path": "a.txt", "content_base64": "YWJj"}),
     ("delete_file", Scope.READ_ONLY, {"site": "s", "path": "a.txt"}),
@@ -468,3 +478,46 @@ def test_delete_site_needs_its_slug_as_confirm(mcp_client: TestClient, fake_stat
         "deleted": True,
     }
     assert slug not in fake_state.sites
+
+
+# ---------------------------------------------------------------------------
+# The port 80 site
+
+
+def test_set_and_clear_the_port_80_site(mcp_client: TestClient, fake_state: FakeState) -> None:
+    rw = _agent(fake_state, Scope.READ_WRITE)
+    slug = _site(mcp_client, rw)
+    try:
+        assert _ok(call_tool(mcp_client, "set_port_80_site", {"site": slug}, token=rw)) == {
+            "enabled": True,
+            "slug": slug,
+        }
+        sites = _ok(call_tool(mcp_client, "list_sites", {}, token=rw))["sites"]
+        assert [s["slug"] for s in sites if s["port_80"]] == [slug]
+        assert _ok(call_tool(mcp_client, "clear_port_80_site", {}, token=rw)) == {"enabled": True, "slug": None}
+        missing = _error(call_tool(mcp_client, "set_port_80_site", {"site": "no-such-site"}, token=rw))
+        assert missing["code"] == "not_found"
+    finally:
+        fake_state.port_80_slug = None
+
+
+def test_disabled_port_80_tools_are_listed_with_the_notice_and_refused(
+    mcp_client: TestClient, fake_state: FakeState
+) -> None:
+    rw = _agent(fake_state, Scope.READ_WRITE)
+    slug = _site(mcp_client, rw)
+    fake_state.port_80_enabled = False
+    try:
+        tools = {t["name"]: t["description"] for t in list_tools(mcp_client, token=rw)}
+        assert list(tools) == BY_SCOPE[Scope.READ_WRITE]
+        for name in ("set_port_80_site", "clear_port_80_site"):
+            assert "Disabled" in tools[name] and "PAPER_BOXING_PORT_80_SITE=false" in tools[name]
+        assert "Disabled" not in tools["list_sites"]
+        for name, arguments in (("set_port_80_site", {"site": slug}), ("clear_port_80_site", {})):
+            refused = _error(call_tool(mcp_client, name, arguments, token=rw))
+            assert refused["code"] == "feature_disabled"
+            assert "PAPER_BOXING_PORT_80_SITE=false" in refused["message"]
+    finally:
+        fake_state.port_80_enabled = True
+    tools = {t["name"]: t["description"] for t in list_tools(mcp_client, token=rw)}
+    assert "Disabled" not in tools["set_port_80_site"]

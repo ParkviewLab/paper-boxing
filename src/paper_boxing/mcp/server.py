@@ -46,7 +46,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from paper_boxing.common.client import BackendClient
+from paper_boxing.common.client import BackendClient, BackendError
 from paper_boxing.common.errors import error_response, install_error_handlers
 from paper_boxing.common.routes import VIA_MCP
 from paper_boxing.common.schema import ErrorCode, Health
@@ -129,9 +129,22 @@ async def list_tools(request: types.ListToolsRequest) -> types.ListToolsResult:
         confirmed = _confirmed()
     except tools.ToolError as e:
         raise McpError(types.ErrorData(code=types.INVALID_REQUEST, message=str(e))) from e
+    # The port 80 tools' descriptions say when the feature is disabled, so an agent's own listing asks the
+    # backend. The SDK also calls this handler, with no request, to find a tool's output schema before a
+    # call; descriptions play no part there, so it costs no request. If the backend cannot say, the tools
+    # are listed as enabled, and a call is refused by the backend all the same.
+    # The annotation stays `types.ListToolsRequest`: the SDK passes the request only to a handler annotated so.
+    port_80_enabled = True
+    if request is not None:  # pyright: ignore[reportUnnecessaryComparison]
+        try:
+            port_80_enabled = (await backend().get_port_80_site(confirmed.bearer)).enabled
+        except BackendError as e:
+            logger.warning("list_tools: could not read the port 80 site's state: %s", e)
     # A ListToolsResult merges into the SDK's schema cache, where a plain list would clear it to
     # this caller's scope; the cache serves validation, and authorization stays in the dispatch.
-    return types.ListToolsResult(tools=tools.list_tools(SPECS, confirmed.token.scope))
+    return types.ListToolsResult(
+        tools=tools.list_tools(SPECS, confirmed.token.scope, port_80_enabled=port_80_enabled)
+    )
 
 
 @mcp.call_tool(validate_input=False)

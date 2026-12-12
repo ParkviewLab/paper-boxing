@@ -30,9 +30,12 @@ from pydantic import BaseModel, ValidationError
 
 from paper_boxing.common.client import BackendClient, BackendError
 from paper_boxing.common.naming import path_name, path_parent, validate_site_path, validate_slug
+from paper_boxing.common.routes import PORT_80_DISABLED_MESSAGE
 from paper_boxing.common.schema import EntryType, ErrorCode
 from paper_boxing.common.scopes import Scope, scope_allows
 from paper_boxing.mcp import schema
+
+PORT_80_TOOLS = frozenset({"set_port_80_site", "clear_port_80_site"})
 
 REST_NOTE = (
     "Files larger than the cap go through the backend's REST API with the same token: "
@@ -97,11 +100,12 @@ class ToolSpec:
     annotations: types.ToolAnnotations
     handler: Handler
 
-    def to_tool(self) -> types.Tool:
+    def to_tool(self, *, note: str = "") -> types.Tool:
+        """The public tool; `note` is appended to the description (the port 80 tools' disabled notice)."""
         return types.Tool(
             name=self.name,
             title=self.title,
-            description=self.description,
+            description=f"{self.description} {note}" if note else self.description,
             inputSchema=self.input_model.model_json_schema(),
             outputSchema=self.output_model.model_json_schema(),
             annotations=self.annotations,
@@ -226,18 +230,29 @@ async def delete_site(ctx: ToolContext, args: schema.DeleteSiteInput) -> schema.
     return schema.DeletedSiteOutput(slug=site)
 
 
+async def set_port_80_site(ctx: ToolContext, args: schema.SetPort80SiteInput) -> schema.Port80Site:
+    return await ctx.backend.set_port_80_site(ctx.bearer, _slug(args.site))
+
+
+async def clear_port_80_site(ctx: ToolContext, args: schema.ClearPort80SiteInput) -> schema.Port80Site:
+    return await ctx.backend.clear_port_80_site(ctx.bearer)
+
+
 # ---------------------------------------------------------------------------
 # Specifications
 
 
 def tool_specs(max_file_mb: int) -> tuple[ToolSpec, ...]:
-    """The eight tools, with the configured file-size cap written into the descriptions."""
+    """The ten tools, with the configured file-size cap written into the descriptions."""
     cap = f"{max_file_mb} MiB"
     return (
         ToolSpec(
             name="list_sites",
             title="List sites",
-            description="List every site: slug, display name, served URL, creation time, file count and bytes.",
+            description=(
+                "List every site: slug, display name, served URL, creation time, file count and bytes, and "
+                "port_80, true for the one site also served at the root of port 80."
+            ),
             input_model=schema.ListSitesInput,
             output_model=schema.ListSitesOutput,
             scope=Scope.READ_ONLY,
@@ -333,15 +348,53 @@ def tool_specs(max_file_mb: int) -> tuple[ToolSpec, ...]:
             annotations=_destructive(),
             handler=delete_site,
         ),
+        ToolSpec(
+            name="set_port_80_site",
+            title="Set the port 80 site",
+            description=(
+                "Make a site the port 80 site: besides its own address, it is then also served at the root of "
+                "port 80 of the host. One site at a time; picking another replaces the pick. Returns whether "
+                "the feature is enabled and which site is picked."
+            ),
+            input_model=schema.SetPort80SiteInput,
+            output_model=schema.Port80Site,
+            scope=Scope.READ_WRITE,
+            annotations=_additive(idempotent=True),
+            handler=set_port_80_site,
+        ),
+        ToolSpec(
+            name="clear_port_80_site",
+            title="Clear the port 80 site",
+            description=(
+                "Clear the pick of the port 80 site: the root of port 80 then lists every site, as the site "
+                "server's own port does. Deletes nothing."
+            ),
+            input_model=schema.ClearPort80SiteInput,
+            output_model=schema.Port80Site,
+            scope=Scope.READ_WRITE,
+            annotations=_additive(idempotent=True),
+            handler=clear_port_80_site,
+        ),
     )
 
 
 TOOL_NAMES: tuple[str, ...] = tuple(spec.name for spec in tool_specs(8))
 
 
-def list_tools(specs: tuple[ToolSpec, ...], scope: Scope) -> list[types.Tool]:
-    """The tools a token of `scope` may see and call, in table order."""
-    return [spec.to_tool() for spec in specs if scope_allows(scope, spec.scope)]
+DISABLED_NOTE = f"Disabled: {PORT_80_DISABLED_MESSAGE}; a call is refused."
+
+
+def list_tools(specs: tuple[ToolSpec, ...], scope: Scope, *, port_80_enabled: bool = True) -> list[types.Tool]:
+    """The tools a token of `scope` may see and call, in table order.
+
+    While the port 80 site is disabled its two tools stay listed, with the notice in their
+    descriptions, so that an agent that remembers them learns why a call is refused.
+    """
+    return [
+        spec.to_tool(note="" if port_80_enabled or spec.name not in PORT_80_TOOLS else DISABLED_NOTE)
+        for spec in specs
+        if scope_allows(scope, spec.scope)
+    ]
 
 
 def spec_for(specs: tuple[ToolSpec, ...], name: str) -> ToolSpec:

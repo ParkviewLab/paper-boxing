@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""The MCP tool specifications: the eight tools of the design, their scopes,
+"""The MCP tool specifications: the ten tools of the design, their scopes,
 annotations, and input and output schemas that validate real values."""
 
 from __future__ import annotations
@@ -28,6 +28,8 @@ DESIGN_TOOLS = (
     "delete_file",
     "delete_folder",
     "delete_site",
+    "set_port_80_site",
+    "clear_port_80_site",
 )
 
 
@@ -39,7 +41,7 @@ def test_the_design_tools_and_no_others() -> None:
 def test_scopes() -> None:
     by_scope = {scope: [s.name for s in SPECS if s.scope is scope] for scope in Scope}
     assert by_scope[Scope.READ_ONLY] == ["list_sites", "list_files", "download_file"]
-    assert by_scope[Scope.READ_WRITE] == ["create_site", "upload_file"]
+    assert by_scope[Scope.READ_WRITE] == ["create_site", "upload_file", "set_port_80_site", "clear_port_80_site"]
     assert by_scope[Scope.REMOVE_DESTRUCTIVE] == ["delete_file", "delete_folder", "delete_site"]
 
 
@@ -49,8 +51,20 @@ def test_list_tools_filters_by_scope() -> None:
         "list_files",
         "download_file",
     ]
-    assert len(list_tools(SPECS, Scope.READ_WRITE)) == 5
+    assert len(list_tools(SPECS, Scope.READ_WRITE)) == 7
     assert [t.name for t in list_tools(SPECS, Scope.REMOVE_DESTRUCTIVE)] == list(DESIGN_TOOLS)
+
+
+def test_disabled_port_80_tools_stay_listed_with_the_notice() -> None:
+    on = {t.name: t.description for t in list_tools(SPECS, Scope.READ_WRITE)}
+    off = {t.name: t.description for t in list_tools(SPECS, Scope.READ_WRITE, port_80_enabled=False)}
+    assert list(off) == list(on)
+    for name in ("set_port_80_site", "clear_port_80_site"):
+        assert off[name] != on[name] and off[name].startswith(on[name])
+        assert "Disabled" in off[name] and "PAPER_BOXING_PORT_80_SITE=false" in off[name]
+    assert {n: d for n, d in off.items() if n not in ("set_port_80_site", "clear_port_80_site")} == {
+        n: d for n, d in on.items() if n not in ("set_port_80_site", "clear_port_80_site")
+    }
 
 
 def test_spec_for() -> None:
@@ -121,6 +135,8 @@ def _example_outputs() -> dict[str, object]:
         "delete_file": schema.DeletedFileOutput(site="s", path="a/b.txt"),
         "delete_folder": schema.DeletedFileOutput(site="s", path="a"),
         "delete_site": schema.DeletedSiteOutput(slug="s"),
+        "set_port_80_site": schema.Port80Site(enabled=True, slug="s"),
+        "clear_port_80_site": schema.Port80Site(enabled=True, slug=None),
     }
 
 
