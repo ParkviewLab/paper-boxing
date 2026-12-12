@@ -17,9 +17,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from paper_boxing.common.schema import FileListing, Site, UploadResult
+from paper_boxing.common.schema import FileListing, Port80Site, Site, UploadResult
 
 __all__ = [
+    "ClearPort80SiteInput",
     "CreateSiteInput",
     "DeleteFileInput",
     "DeleteFolderInput",
@@ -32,6 +33,8 @@ __all__ = [
     "ListFilesInput",
     "ListSitesInput",
     "ListSitesOutput",
+    "Port80Site",
+    "SetPort80SiteInput",
     "Site",
     "UploadFileInput",
     "UploadResult",
@@ -90,6 +93,14 @@ class DeleteFolderInput(ToolInput):
 class DeleteSiteInput(ToolInput):
     site: str = _SITE
     confirm: str = Field(description="must equal the slug; the tool refuses otherwise")
+
+
+class SetPort80SiteInput(ToolInput):
+    site: str = _SITE
+
+
+class ClearPort80SiteInput(ToolInput):
+    pass
 
 
 # ---- outputs ----

@@ -13,6 +13,7 @@ from paper_boxing.backend.accounts import Accounts
 from paper_boxing.backend.clock import Clock
 from paper_boxing.backend.config import BackendConfig
 from paper_boxing.backend.db import Database
+from paper_boxing.backend.port80 import Port80
 from paper_boxing.backend.storage import Storage
 
 
@@ -23,3 +24,4 @@ class Backend:
     db: Database
     accounts: Accounts
     storage: Storage
+    port80: Port80

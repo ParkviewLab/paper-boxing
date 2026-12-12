@@ -95,3 +95,40 @@ async def test_a_session_ended_elsewhere_sends_the_person_to_sign_in(
     await user.should_see("Your session has ended")
     await user.should_see(marker="sign-in")
     assert "late" not in frontend_state.sites
+
+
+async def test_the_port_80_boxes_act_as_radio_buttons(user: User, frontend_state: FakeState) -> None:
+    alpha = await support.seed_site("Alpha")
+    beta = await support.seed_site("Beta")
+    await support.sign_in(user, *support.ADMIN)
+    await user.should_see("Alpha")
+    try:
+        user.find(marker=f"port-80-{alpha}").click()
+        await user.should_see("'Alpha' is now also served on port 80")
+        assert frontend_state.port_80_slug == alpha
+        assert user.find(marker=f"port-80-{alpha}").elements.pop().value is True
+        assert user.find(marker=f"port-80-{beta}").elements.pop().value is False
+
+        user.find(marker=f"port-80-{beta}").click()
+        await user.should_see("'Beta' is now also served on port 80")
+        assert frontend_state.port_80_slug == beta
+        assert user.find(marker=f"port-80-{alpha}").elements.pop().value is False
+        assert user.find(marker=f"port-80-{beta}").elements.pop().value is True
+
+        user.find(marker=f"port-80-{beta}").click()
+        await user.should_see("No site on port 80")
+        assert frontend_state.port_80_slug is None
+        assert user.find(marker=f"port-80-{beta}").elements.pop().value is False
+    finally:
+        frontend_state.port_80_slug = None
+
+
+async def test_no_port_80_boxes_while_the_feature_is_disabled(user: User, frontend_state: FakeState) -> None:
+    await support.seed_site("Alpha")
+    frontend_state.port_80_enabled = False
+    try:
+        await support.sign_in(user, *support.ADMIN)
+        await user.should_see("Alpha")
+        await user.should_not_see(marker="port-80")
+    finally:
+        frontend_state.port_80_enabled = True

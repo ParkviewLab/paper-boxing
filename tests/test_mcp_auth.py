@@ -95,7 +95,7 @@ def test_unknown_token_is_401_with_a_fixed_message(mcp_client: TestClient, fake_
 
 def test_revoked_token_is_401_and_no_tool_runs(mcp_client: TestClient, fake_state: FakeState) -> None:
     token_id, secret = _agent(fake_state, Scope.REMOVE_DESTRUCTIVE, "soon-revoked")
-    assert len(list_tools(mcp_client, token=secret)) == 8
+    assert len(list_tools(mcp_client, token=secret)) == 10
     fake_state.revoke(token_id)
     start = len(fake_state.requests)
     status, body = mcp_request(
@@ -159,7 +159,7 @@ def test_token_is_confirmed_on_every_request_and_nothing_is_cached(
 
     assert initialize(mcp_client, token=a)["serverInfo"]["name"] == "paper-boxing-mcp"
     assert len(list_tools(mcp_client, token=a)) == 3
-    assert len(list_tools(mcp_client, token=b)) == 8
+    assert len(list_tools(mcp_client, token=b)) == 10
     assert len(list_tools(mcp_client, token=a)) == 3, "the second token's confirmation was not reused"
     assert call_tool(mcp_client, "list_sites", {}, token=a)["isError"] is False
 

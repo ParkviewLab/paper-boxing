@@ -39,6 +39,11 @@ services:
       PAPER_BOXING_MAX_UPLOAD_MB: "${PAPER_BOXING_MAX_UPLOAD_MB:-200}"
       # Sliding expiry of a UI session, in days.
       PAPER_BOXING_SESSION_DAYS: "${PAPER_BOXING_SESSION_DAYS:-14}"
+      # The port 80 site: one site, picked in the UI or by an agent, also served at the root of port 80
+      # (the sites service's second port below). false turns the feature off: no check boxes, the routes
+      # and tools refuse, and port 80 answers 404; to free port 80 itself, also delete its line under
+      # the sites service's ports.
+      PAPER_BOXING_PORT_80_SITE: "${PAPER_BOXING_PORT_80_SITE:-true}"
     volumes:
       # Default: a docker-managed named volume. It survives `docker compose down`.
       - paper-boxing-data:/data
@@ -103,6 +108,9 @@ services:
     restart: unless-stopped
     ports:
       - "35841:80"
+      # The port 80 site. On a host where port 80 is taken, change the host side (the left number) or
+      # delete this line; the feature keeps its name whatever host port serves it.
+      - "80:8080"
     volumes:
       - paper-boxing-data:/data:ro
       # With the bind-mount alternative above, use its path here too:
@@ -117,10 +125,19 @@ configs:
     # write this block to a file on the host and bind-mount it at
     # /etc/nginx/conf.d/default.conf:ro instead. `$$` is how a literal `$` is written here.
     content: |
+      # One server answers both ports. On 80 (published as 35841) the root is the served tree, every site
+      # under /<slug>/. On 8080 (published as 80) the root is the link the backend keeps beside it,
+      # port-80-site, pointing at the picked site or, with none picked, at the tree itself; nginx resolves
+      # it on every request, so a new pick shows at once. See docs/architecture.md, "The port 80 site".
+      map $$server_port $$site_root {
+          8080 /data/port-80-site;
+          default /data/sites;
+      }
       server {
           listen 80;
+          listen 8080;
           server_name _;
-          root /data/sites;
+          root $$site_root;
           index index.html;
           autoindex on;
           autoindex_exact_size off;

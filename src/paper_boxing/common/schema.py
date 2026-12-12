@@ -58,6 +58,7 @@ class ErrorCode(StrEnum):
     NOT_A_FOLDER = "not_a_folder"
     USER_EXISTS = "user_exists"
     LAST_USER = "last_user"
+    FEATURE_DISABLED = "feature_disabled"
     # 413
     PAYLOAD_TOO_LARGE = "payload_too_large"
     # 422
@@ -110,6 +111,10 @@ class Site(BaseModel):
     created_at: datetime
     file_count: int
     bytes: int
+    port_80: bool = Field(
+        default=False,
+        description="true when this site is the port 80 site, also served at the root of port 80",
+    )
 
 
 class SiteList(BaseModel):
@@ -118,6 +123,20 @@ class SiteList(BaseModel):
 
 class CreateSiteRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120, description="display name; the slug is derived from it")
+
+
+# ---- the port 80 site ----
+
+
+class Port80Site(BaseModel):
+    """Whether the feature is on (`PAPER_BOXING_PORT_80_SITE`) and which site, if any, is picked."""
+
+    enabled: bool = Field(description="false when the backend runs with PAPER_BOXING_PORT_80_SITE=false")
+    slug: str | None = Field(description="the picked site; null when none is picked")
+
+
+class SetPort80SiteRequest(BaseModel):
+    slug: str = Field(min_length=1, description="the site to serve at the root of port 80")
 
 
 # ---- files and folders ----

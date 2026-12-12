@@ -28,6 +28,10 @@ VIA_HEADER = "X-Paper-Boxing-Via"
 VIA_MCP = "mcp"
 
 
+# The refusal of every port 80 site route and tool while the backend runs with PAPER_BOXING_PORT_80_SITE=false.
+PORT_80_DISABLED_MESSAGE = "the port 80 site is disabled on this installation (the backend runs with PAPER_BOXING_PORT_80_SITE=false)"
+
+
 class Access(StrEnum):
     """Who may call a route."""
 
@@ -77,6 +81,28 @@ ROUTES: tuple[RouteSpec, ...] = (
         f"{API_PREFIX}/sites/{{slug}}",
         Access.REMOVE_DESTRUCTIVE,
         "delete a site and everything in it; needs ?confirm=<slug>",
+    ),
+    # the port 80 site
+    RouteSpec(
+        "get_port_80_site",
+        "GET",
+        f"{API_PREFIX}/port-80-site",
+        Access.READ_ONLY,
+        "whether the port 80 site is enabled, and which site is picked",
+    ),
+    RouteSpec(
+        "set_port_80_site",
+        "PUT",
+        f"{API_PREFIX}/port-80-site",
+        Access.READ_WRITE,
+        "pick the site served at the root of port 80",
+    ),
+    RouteSpec(
+        "clear_port_80_site",
+        "DELETE",
+        f"{API_PREFIX}/port-80-site",
+        Access.READ_WRITE,
+        "clear the pick; port 80 then lists every site",
     ),
     # files and folders
     RouteSpec(

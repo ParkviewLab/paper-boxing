@@ -42,7 +42,15 @@ from tests.integration.conftest import (
 pytestmark = pytest.mark.integration
 
 READ_ONLY_TOOLS = {"list_sites", "list_files", "download_file"}
-ALL_TOOLS = READ_ONLY_TOOLS | {"create_site", "upload_file", "delete_file", "delete_folder", "delete_site"}
+ALL_TOOLS = READ_ONLY_TOOLS | {
+    "create_site",
+    "upload_file",
+    "delete_file",
+    "delete_folder",
+    "delete_site",
+    "set_port_80_site",
+    "clear_port_80_site",
+}
 
 
 @pytest.fixture(scope="module")
