@@ -16,6 +16,25 @@ Keep-a-Changelog ordering: [Unreleased] at the top, then newest released version
 
 ## [Unreleased]
 
+## [v0.5.0] - 2026-12-11
+
+### Highlights
+
+One site can now also be served at the root of port 80, so the host's own address opens it, picked through a Port 80 check box on each site's card, the `set_port_80_site` and `clear_port_80_site` MCP tools, or the `/api/v1/port-80-site` routes; with no site picked, port 80 lists them all, and every site stays reachable on port 35841 as before. The feature is on by default and can be turned off with `PAPER_BOXING_PORT_80_SITE`, in which case port 80 answers 404 and the routes refuse with `409 feature_disabled`. Note that the compose file now publishes port 80 from the `sites` container: on a host where something else already holds that port, change or remove the `"80:8080"` line before upgrading, or the container—and every site on 35841—will fail to start. The documentation, README and token page labels have been brought current for the change.
+
+### Features
+
+- One site also served on port 80 (#29)
+
+### Docs
+
+- The northstar's listing is the one page of content generated on the server (#28)
+- Bring the documents current for the port 80 site (#30)
+
+### Direct commits
+
+- release v0.5.0 (f11863f)
+
 ## [v0.4.3] - 2026-10-02
 
 ### Highlights
