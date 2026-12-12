@@ -44,7 +44,7 @@ Then open `http://<host>:35840/` and sign in with the admin pair from `.env`. Fo
 
 What the deployment model assumes, stated plainly: a home lab's private LAN, plain HTTP, no TLS. Passwords and tokens travel unencrypted between the browser or the agent and the stack; there is no lockout after failed sign-ins. Safeguards against accidents are part of paper-boxing (path containment, overwrite and delete intent, token scopes); measures against strangers are not, and it is not for the public internet.
 
-Links inside a site work when they are relative to the site; a link from the host root such as `/css/x.css` does not, because every site lives under `/<site>/`.
+Links inside a site work when they are relative to the site; a link from the host root such as `/css/x.css` does not work on port 35841, because every site lives under `/<site>/` there; it does work on port 80 for the port 80 site, which is served at the root.
 
 ## Endpoints
 
@@ -66,7 +66,7 @@ An agent connects with an agent token created in the UI; the token's scope decid
 
 Read only (`read_only`):
 
-- `list_sites()`: every site with its URL, file count and bytes.
+- `list_sites()`: every site with its URL, file count and bytes, and `port_80`, true for the port 80 site.
 - `list_files(site, path="")`: one folder, folders first then files, with sizes, modification times and sha256.
 - `download_file(site, path)`: the file as base64 with its sha256 and content type.
 
@@ -74,6 +74,8 @@ Read and write (`read_write`), adds:
 
 - `create_site(name)`: a site; the slug is derived from the name and never changes.
 - `upload_file(site, path, content_base64, overwrite=false)`: one file, creating parent folders; an existing file is refused without `overwrite`.
+- `set_port_80_site(site)`: makes the site the port 80 site, also served at the root of port 80; one site at a time, and a new pick replaces the old.
+- `clear_port_80_site()`: clears the pick; port 80 then lists every site. Deletes nothing.
 
 Remove and destructive (`remove_destructive`), adds:
 
@@ -92,7 +94,7 @@ Backend:
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `35843` | listen port |
-| `PAPER_BOXING_DATA_DIR` | `./data` (image: `/data`) | the volume: `sites/`, `staging/`, `paper-boxing.sqlite3` |
+| `PAPER_BOXING_DATA_DIR` | `./data` (image: `/data`) | the volume: `sites/`, `staging/`, `paper-boxing.sqlite3`, and the `port-80-site` link |
 | `PAPER_BOXING_PUBLIC_SITES_URL` | `http://127.0.0.1:35841` | the site server's address as people and links reach it; every site's URL is built from it |
 | `PAPER_BOXING_ADMIN_USERNAME` | unset in code; `admin` in the compose file | the first account, created only when no account exists, under the rules of any account (`POST /api/v1/users` in [`docs/api.md`](docs/api.md#routes)) |
 | `PAPER_BOXING_ADMIN_PASSWORD` | unset | its password, under the same rules as any account's ([`docs/api.md`](docs/api.md#routes)); ignored once an account exists. While no account exists, an invalid pair stops the backend from starting, and an unset pair lets it start with a logged warning and nobody able to sign in |

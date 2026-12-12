@@ -16,7 +16,7 @@ from paper_boxing.frontend import auth, backend, layout
 
 SCOPE_LABELS: dict[Scope, str] = {
     Scope.READ_ONLY: "Read only: list sites and download files",
-    Scope.READ_WRITE: "Read and write: also create sites and upload files",
+    Scope.READ_WRITE: "Read and write: also create sites, upload files and pick the port 80 site",
     Scope.REMOVE_DESTRUCTIVE: "Remove and destructive: also delete files, folders and sites",
 }
 
