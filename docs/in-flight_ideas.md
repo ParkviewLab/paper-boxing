@@ -16,7 +16,7 @@ File operations are single-file only ([decided 2026-09-17](decisions.md#2026-09-
 
 ### Narrowing the site server's mount to `sites/`
 
-The stack mounts the whole data volume read-only into nginx and points `root` at its `sites/` tree ([decided 2026-09-17](decisions.md#2026-09-17-the-whole-volume-mounted-read-only)). Once the deployment host's Docker is 26 or newer, the mount can narrow to `sites/` alone through a Compose volume `subpath`; nothing else changes.
+The stack mounts the whole data volume read-only into nginx and points `root` at its `sites/` tree ([decided 2026-09-17](decisions.md#2026-09-17-the-whole-volume-mounted-read-only)). Once the deployment host's Docker is 26 or newer, the mount can narrow to `sites/` alone through a Compose volume `subpath`; the port 80 site's link sits beside `sites/` and points into it by a relative path, and nginx must see both where they are, so narrowing the mount alone would end the port 80 site.
 
 ### `dev-release.yml`
 
