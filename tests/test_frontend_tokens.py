@@ -23,7 +23,7 @@ async def test_secret_is_shown_exactly_once(user: User, frontend_state: FakeStat
     await support.sign_in(user, *support.ADMIN, at="/tokens")
     await user.should_see(marker="no-tokens")
     user.find(marker="token-name").type("claude on the laptop")
-    user.find("Read and write: also create sites and upload files").click()
+    user.find("Read and write: also create sites, upload files and pick the port 80 site").click()
     user.find(marker="create-token").click()
     await user.should_see("Token 'claude on the laptop' created")
     (secret,) = _agent_secrets(frontend_state)
