@@ -135,7 +135,7 @@ async def list_tools(request: types.ListToolsRequest) -> types.ListToolsResult:
     # are listed as enabled, and a call is refused by the backend all the same.
     # The annotation stays `types.ListToolsRequest`: the SDK passes the request only to a handler annotated so.
     port_80_enabled = True
-    if request is not None:  # pyright: ignore[reportUnnecessaryComparison]
+    if request is not None:
         try:
             port_80_enabled = (await backend().get_port_80_site(confirmed.bearer)).enabled
         except BackendError as e:

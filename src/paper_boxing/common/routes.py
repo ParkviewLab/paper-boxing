@@ -29,9 +29,7 @@ VIA_MCP = "mcp"
 
 
 # The refusal of every port 80 site route and tool while the backend runs with PAPER_BOXING_PORT_80_SITE=false.
-PORT_80_DISABLED_MESSAGE = (
-    "the port 80 site is disabled on this installation (the backend runs with PAPER_BOXING_PORT_80_SITE=false)"
-)
+PORT_80_DISABLED_MESSAGE = "the port 80 site is disabled on this installation (the backend runs with PAPER_BOXING_PORT_80_SITE=false)"
 
 
 class Access(StrEnum):

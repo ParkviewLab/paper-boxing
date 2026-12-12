@@ -494,7 +494,10 @@ def test_set_and_clear_the_port_80_site(mcp_client: TestClient, fake_state: Fake
         }
         sites = _ok(call_tool(mcp_client, "list_sites", {}, token=rw))["sites"]
         assert [s["slug"] for s in sites if s["port_80"]] == [slug]
-        assert _ok(call_tool(mcp_client, "clear_port_80_site", {}, token=rw)) == {"enabled": True, "slug": None}
+        assert _ok(call_tool(mcp_client, "clear_port_80_site", {}, token=rw)) == {
+            "enabled": True,
+            "slug": None,
+        }
         missing = _error(call_tool(mcp_client, "set_port_80_site", {"site": "no-such-site"}, token=rw))
         assert missing["code"] == "not_found"
     finally:

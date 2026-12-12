@@ -91,6 +91,11 @@ CALLS: dict[str, Call] = {
     "delete_site": lambda c, t, h: c.delete(
         build_path("delete_site", slug=t.slug), params={"confirm": t.slug}, headers=h
     ),
+    "get_port_80_site": lambda c, t, h: c.get(build_path("get_port_80_site"), headers=h),
+    "set_port_80_site": lambda c, t, h: c.put(
+        build_path("set_port_80_site"), json={"slug": t.slug}, headers=h
+    ),
+    "clear_port_80_site": lambda c, t, h: c.delete(build_path("clear_port_80_site"), headers=h),
     "list_files": lambda c, t, h: c.get(build_path("list_files", slug=t.slug), headers=h),
     "upload_file": lambda c, t, h: c.put(
         build_path("upload_file", slug=t.slug, path="new.txt"), content=b"n", headers=h

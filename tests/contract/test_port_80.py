@@ -79,7 +79,9 @@ def test_deleting_the_picked_site_clears_the_pick(api: TestClient, actors: Actor
     assert api.put(URL, json={"slug": alpha}, headers=bearer(s)).status_code == 200
     assert api.delete(f"/api/v1/sites/{beta}", params={"confirm": beta}, headers=bearer(s)).status_code == 204
     assert api.get(URL, headers=bearer(s)).json()["slug"] == alpha
-    assert api.delete(f"/api/v1/sites/{alpha}", params={"confirm": alpha}, headers=bearer(s)).status_code == 204
+    assert (
+        api.delete(f"/api/v1/sites/{alpha}", params={"confirm": alpha}, headers=bearer(s)).status_code == 204
+    )
     assert api.get(URL, headers=bearer(s)).json() == {"enabled": True, "slug": None}
 
 

@@ -151,3 +151,24 @@ def test_the_table_is_consistent_with_itself() -> None:
     assert set(NO_TABLE_EXTENSIONS).isdisjoint(ADDED_TYPES)
     assert set(NO_TABLE_EXTENSIONS).isdisjoint(STOCK_UNCHANGED)
     assert "map" in NO_TABLE_EXTENSIONS
+
+
+def test_one_server_answers_both_ports_with_the_root_chosen_by_port() -> None:
+    """Port 80 inside the container (published as 35841) serves the tree; 8080 (published as 80) serves the
+    port 80 site's link, so the two share every other directive, the types block and the locations."""
+    config = nginx_config()
+    lines = directives(config)
+    assert lines.count("server {") == 1, "one server block answers both ports"
+    assert "listen 80;" in lines and "listen 8080;" in lines
+    assert "root $site_root;" in lines
+    match = re.search(r"\bmap \$server_port \$site_root \{(.*?)\}", config, re.S)
+    assert match, "the root is chosen by a map on $server_port"
+    entries = {line.split()[0]: line.split()[1].rstrip(";") for line in directives(match.group(1))}
+    assert entries == {"8080": "/data/port-80-site", "default": "/data/sites"}
+
+
+def test_the_compose_file_publishes_both_ports_and_the_switch() -> None:
+    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    assert '- "35841:80"' in compose
+    assert '- "80:8080"' in compose
+    assert 'PAPER_BOXING_PORT_80_SITE: "${PAPER_BOXING_PORT_80_SITE:-true}"' in compose

@@ -384,7 +384,9 @@ TOOL_NAMES: tuple[str, ...] = tuple(spec.name for spec in tool_specs(8))
 DISABLED_NOTE = f"Disabled: {PORT_80_DISABLED_MESSAGE}; a call is refused."
 
 
-def list_tools(specs: tuple[ToolSpec, ...], scope: Scope, *, port_80_enabled: bool = True) -> list[types.Tool]:
+def list_tools(
+    specs: tuple[ToolSpec, ...], scope: Scope, *, port_80_enabled: bool = True
+) -> list[types.Tool]:
     """The tools a token of `scope` may see and call, in table order.
 
     While the port 80 site is disabled its two tools stay listed, with the notice in their

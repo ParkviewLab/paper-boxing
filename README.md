@@ -23,7 +23,7 @@ Four containers make a deployment:
 | backend | `ghcr.io/parkviewlab/paper-boxing-backend` | 35843 | the REST API; the only writer of files and of the database |
 | frontend | `ghcr.io/parkviewlab/paper-boxing-frontend` | 35840 | the web UI for people |
 | mcp | `ghcr.io/parkviewlab/paper-boxing-mcp` | 35842 | the MCP server for agents |
-| sites | `nginx:stable-alpine` | 35841 | serves the sites, read-only |
+| sites | `nginx:stable-alpine` | 35841, and 80 | serves the sites, read-only; on port 80, the port 80 site at the root, or the list of sites while none is picked |
 
 All three paper-boxing images are built from one commit and carry one version.
 
@@ -55,6 +55,8 @@ Frontend, port 35840: the pages `/login`, `/` (sites), `/sites/<slug>` (with `?p
 MCP server, port 35842: `POST /mcp` (Streamable HTTP; `GET` and `DELETE` answer 405), `/sse` (the old HTTP+SSE path, which answers 405 naming `/mcp`; [`docs/api.md`](docs/api.md#mcp-tools)), `GET /health`, `GET /admin/version`, `GET /docs`, `GET /openapi.json`.
 
 Site server, port 35841: `GET /<site>/...`, the files as uploaded. A folder with no `index.html` shows nginx's listing. Source code, configuration, data and plain-text files, and a file with no extension, are served as `text/plain` so the browser displays them rather than downloading them; an extension in no table keeps nginx's stock `application/octet-stream`, so an archive or a font downloads as before. The groups are named in [`docs/architecture.md`](docs/architecture.md#the-site-server), the compose file's `types` block is the list, and `tests/_site_server_types.py` is the check on it.
+
+Site server, port 80: the port 80 site, served at the root (`GET /...`) exactly as on port 35841; while no site is picked, the list of every site. A site is picked by the Port 80 check box on its card in the UI, which acts as a radio button, or by the MCP tools `set_port_80_site` and `clear_port_80_site`.
 
 `/health` returns `{ok, version, uptime_seconds}` on all three services.
 
@@ -96,6 +98,7 @@ Backend:
 | `PAPER_BOXING_ADMIN_PASSWORD` | unset | its password, under the same rules as any account's ([`docs/api.md`](docs/api.md#routes)); ignored once an account exists. While no account exists, an invalid pair stops the backend from starting, and an unset pair lets it start with a logged warning and nobody able to sign in |
 | `PAPER_BOXING_MAX_UPLOAD_MB` | `200` | size cap of one uploaded file, in MiB; at least 1 |
 | `PAPER_BOXING_SESSION_DAYS` | `14` | sliding expiry of a UI session, in days; at least 1 |
+| `PAPER_BOXING_PORT_80_SITE` | `true` | the port 80 site: one site, picked by a check box on its card or by an agent, also served at the root of port 80; `false` turns it off ([`docs/architecture.md`](docs/architecture.md#the-port-80-site)) |
 
 Frontend:
 

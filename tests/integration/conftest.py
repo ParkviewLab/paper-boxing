@@ -42,6 +42,7 @@ from tests.integration._tree import TreeFile
 HOST = os.environ.get("PAPER_BOXING_INTEGRATION_HOST", "127.0.0.1")
 FRONTEND = f"http://{HOST}:35840"
 SITES = f"http://{HOST}:35841"
+PORT_80 = f"http://{HOST}:80"
 MCP = f"http://{HOST}:35842"
 BACKEND = f"http://{HOST}:35843"
 REQUIRED = os.environ.get("PAPER_BOXING_INTEGRATION") == "1"

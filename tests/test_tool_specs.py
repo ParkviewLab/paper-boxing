@@ -41,7 +41,12 @@ def test_the_design_tools_and_no_others() -> None:
 def test_scopes() -> None:
     by_scope = {scope: [s.name for s in SPECS if s.scope is scope] for scope in Scope}
     assert by_scope[Scope.READ_ONLY] == ["list_sites", "list_files", "download_file"]
-    assert by_scope[Scope.READ_WRITE] == ["create_site", "upload_file", "set_port_80_site", "clear_port_80_site"]
+    assert by_scope[Scope.READ_WRITE] == [
+        "create_site",
+        "upload_file",
+        "set_port_80_site",
+        "clear_port_80_site",
+    ]
     assert by_scope[Scope.REMOVE_DESTRUCTIVE] == ["delete_file", "delete_folder", "delete_site"]
 
 

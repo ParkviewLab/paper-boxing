@@ -112,7 +112,8 @@ class Site(BaseModel):
     file_count: int
     bytes: int
     port_80: bool = Field(
-        default=False, description="true when this site is the port 80 site, also served at the root of port 80"
+        default=False,
+        description="true when this site is the port 80 site, also served at the root of port 80",
     )
 
 
