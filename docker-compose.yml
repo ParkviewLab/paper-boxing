@@ -7,7 +7,7 @@
 #   backend   ghcr.io/parkviewlab/paper-boxing-backend    REST API, the only writer   port 35843
 #   frontend  ghcr.io/parkviewlab/paper-boxing-frontend   the web UI for people       port 35840
 #   mcp       ghcr.io/parkviewlab/paper-boxing-mcp        the MCP server for agents   port 35842
-#   sites     nginx:stable-alpine                         serves /data/sites          port 35841
+#   sites     nginx:stable-alpine                         serves /data/sites, and the port 80 site   ports 35841, 80
 #
 # Settings come from ${...} variables, so this file works unchanged from a
 # `.env` beside it (copy .env.example) or from Portainer's stack environment.
@@ -27,7 +27,7 @@ services:
     ports:
       - "35843:35843"
     environment:
-      # Where the backend keeps sites/, staging/ and the SQLite database (the volume below).
+      # Where the backend keeps sites/, staging/, the SQLite database and the port-80-site link (the volume below).
       PAPER_BOXING_DATA_DIR: /data
       # CHANGE-ME: the address at which people and BookStack links reach the site server,
       # used to build every site's URL. Set PAPER_BOXING_PUBLIC_SITES_URL in .env or Portainer.
@@ -39,6 +39,11 @@ services:
       PAPER_BOXING_MAX_UPLOAD_MB: "${PAPER_BOXING_MAX_UPLOAD_MB:-200}"
       # Sliding expiry of a UI session, in days.
       PAPER_BOXING_SESSION_DAYS: "${PAPER_BOXING_SESSION_DAYS:-14}"
+      # The port 80 site: one site, picked in the UI or by an agent, also served at the root of port 80
+      # (the sites service's second port below). false turns the feature off: no check boxes, every change
+      # through the routes and tools is refused, and port 80 answers 404; to free port 80 itself, also delete its line under
+      # the sites service's ports.
+      PAPER_BOXING_PORT_80_SITE: "${PAPER_BOXING_PORT_80_SITE:-true}"
     volumes:
       # Default: a docker-managed named volume. It survives `docker compose down`.
       - paper-boxing-data:/data
@@ -95,7 +100,8 @@ services:
     # A stock nginx serving /data/sites read-only (docs/architecture.md, "The site
     # server"). Its configuration is inline below, so the stack is one file that can
     # be pasted into Portainer's web editor. The whole data volume is mounted
-    # read-only and `root` points at its sites/ tree, so nothing outside that tree
+    # read-only and `root` points at its sites/ tree, or on 8080 at the port-80-site link
+    # into it, so nothing outside that tree
     # is reachable over HTTP and the mount works on every Docker version (a volume
     # subpath needs Docker 26+).
     image: nginx:stable-alpine
@@ -103,6 +109,9 @@ services:
     restart: unless-stopped
     ports:
       - "35841:80"
+      # The port 80 site. On a host where port 80 is taken, change the host side (the left number) or
+      # delete this line; the feature keeps its name whatever host port serves it.
+      - "80:8080"
     volumes:
       - paper-boxing-data:/data:ro
       # With the bind-mount alternative above, use its path here too:
@@ -117,10 +126,19 @@ configs:
     # write this block to a file on the host and bind-mount it at
     # /etc/nginx/conf.d/default.conf:ro instead. `$$` is how a literal `$` is written here.
     content: |
+      # One server answers both ports. On 80 (published as 35841) the root is the served tree, every site
+      # under /<slug>/. On 8080 (published as 80) the root is the link the backend keeps beside it,
+      # port-80-site, pointing at the picked site or, with none picked, at the tree itself; nginx resolves
+      # it on every request, so a new pick shows at once. See docs/architecture.md, "The port 80 site".
+      map $$server_port $$site_root {
+          8080 /data/port-80-site;
+          default /data/sites;
+      }
       server {
           listen 80;
+          listen 8080;
           server_name _;
-          root /data/sites;
+          root $$site_root;
           index index.html;
           autoindex on;
           autoindex_exact_size off;

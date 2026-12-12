@@ -57,6 +57,11 @@ def _calls(f: Fixture, actors: Actors) -> dict[str, Call]:
         "delete_site": lambda c, h: c.delete(
             build_path("delete_site", slug=slug), params={"confirm": slug}, headers=h
         ),
+        "get_port_80_site": lambda c, h: c.get(build_path("get_port_80_site"), headers=h),
+        "set_port_80_site": lambda c, h: c.put(
+            build_path("set_port_80_site"), json={"slug": slug}, headers=h
+        ),
+        "clear_port_80_site": lambda c, h: c.delete(build_path("clear_port_80_site"), headers=h),
         "list_files": lambda c, h: c.get(build_path("list_files", slug=slug), headers=h),
         "upload_file": lambda c, h: c.put(
             build_path("upload_file", slug=slug, path="new.txt"), content=b"n", headers=h

@@ -3,7 +3,12 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 """`/`: the sites. Create one, copy or open its public address, open its page,
-and delete it after typing its slug back."""
+pick the port 80 site, and delete it after typing its slug back.
+
+Each card has a "Port 80" check box while the backend runs with the port 80
+site enabled. The boxes act as radio buttons: checking one makes that site the
+port 80 site and the list redraws with the others unchecked; unchecking the
+checked one clears the pick, and port 80 then lists every site."""
 
 from __future__ import annotations
 
@@ -62,6 +67,7 @@ async def page() -> None:
         async def site_list() -> None:
             try:
                 sites = await client.list_sites(token)
+                port_80_enabled = (await client.get_port_80_site(token)).enabled
             except BackendError as e:
                 layout.report_error(e)
                 return
@@ -69,9 +75,23 @@ async def page() -> None:
                 ui.label("No sites yet.").classes("text-grey-7").mark("no-sites")
                 return
             for site in sites:
-                site_row(site)
+                site_row(site, port_80_enabled=port_80_enabled)
 
-        def site_row(site: Site) -> None:
+        async def pick_port_80(site: Site, checked: bool) -> None:
+            if checked == site.port_80:
+                return  # the redraw setting the box, not a click
+            try:
+                if checked:
+                    await client.set_port_80_site(token, site.slug)
+                    ui.notify(f"'{site.name}' is now also served on port 80", type="positive")
+                else:
+                    await client.clear_port_80_site(token)
+                    ui.notify("No site on port 80; port 80 now lists every site", type="positive")
+            except BackendError as e:
+                layout.report_error(e)
+            await site_list.refresh()
+
+        def site_row(site: Site, *, port_80_enabled: bool) -> None:
             url = site_url(public_sites_url, site.slug)
             with (
                 ui.card().classes("w-full").mark("site-row", f"site-{site.slug}"),
@@ -89,6 +109,14 @@ async def page() -> None:
                         f"created {layout.when(site.created_at)}"
                     ).classes("text-sm text-grey-7")
                 with ui.row().classes("items-center gap-2"):
+                    if port_80_enabled:
+                        ui.checkbox(
+                            "Port 80",
+                            value=site.port_80,
+                            on_change=lambda e: pick_port_80(site, bool(e.value)),
+                        ).tooltip("Also serve this site at the root of port 80; one site at a time").mark(
+                            "port-80", f"port-80-{site.slug}"
+                        )
                     ui.button(
                         "Open", icon="open_in_new", on_click=lambda: ui.navigate.to(url, new_tab=True)
                     ).props("flat no-caps")

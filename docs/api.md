@@ -27,7 +27,7 @@ Every error response has the body `{"error": {"code": "<code>", "message": "<tex
 | 403 | `forbidden` (the token's scope is too low; also the MCP server's own, for an `Origin` outside its allowlist), `session_required` (an agent token on a session-only route), `wrong_password`; `wrong_token_type` is the MCP server's own, for a session token presented to it |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` |
-| 409 | `site_exists`, `file_exists`, `folder_not_empty`, `not_a_file`, `not_a_folder`, `user_exists`, `last_user` |
+| 409 | `site_exists`, `file_exists`, `folder_not_empty`, `not_a_file`, `not_a_folder`, `user_exists`, `last_user`, `feature_disabled` (a change to the port 80 site while the backend runs with `PAPER_BOXING_PORT_80_SITE=false`) |
 | 413 | `payload_too_large` (an upload above `PAPER_BOXING_MAX_UPLOAD_MB`; also the MCP server's own, for a declared `Content-Length` above its body limit) |
 | 421 | `forbidden` is the MCP server's own: the request's `Host` is outside `PAPER_BOXING_MCP_ALLOWED_HOSTS` |
 | 422 | `validation_error` (a body or parameter failed validation) |
@@ -39,7 +39,7 @@ The MCP server answers its own HTTP errors in the same shape ([`architecture.md`
 
 ### Access
 
-Each route has one access rule. `public`: no token. `any_token`: any valid token, whatever its scope. `read_only`, `read_write`, `remove_destructive`: a token of at least that scope, where a session token acts with the full rights of its user (`remove_destructive`) and an agent token with the scope it was created with. `session`: a session token only, because managing accounts and tokens is a person's act; an agent token gets `403 session_required`. The tiers are ordered `read_only` (list and download) < `read_write` (adds create site and upload) < `remove_destructive` (adds every delete). A missing or invalid token is `401 unauthorized` on every non-public route, before any check of the route's own; a body that is not JSON at all is `422 validation_error` first, because the framework decodes the body before the token is read.
+Each route has one access rule. `public`: no token. `any_token`: any valid token, whatever its scope. `read_only`, `read_write`, `remove_destructive`: a token of at least that scope, where a session token acts with the full rights of its user (`remove_destructive`) and an agent token with the scope it was created with. `session`: a session token only, because managing accounts and tokens is a person's act; an agent token gets `403 session_required`. The tiers are ordered `read_only` (list and download) < `read_write` (adds create site, upload, and setting or clearing the port 80 site) < `remove_destructive` (adds every delete). A missing or invalid token is `401 unauthorized` on every non-public route, before any check of the route's own; a body that is not JSON at all is `422 validation_error` first, because the framework decodes the body before the token is read.
 
 ### Names and paths
 
@@ -55,10 +55,13 @@ In a URL, `{path}` is a multi-segment parameter: its slashes are literal separat
 |---|---|---|
 | `POST /api/v1/auth/login` | public | Body `LoginRequest {username, password}` (username 1 to 64 characters, password at least 1; otherwise 422). 200 `LoginResponse {token, expires_at, user}`; 401 `invalid_credentials`. |
 | `POST /api/v1/auth/logout` | session | Ends the calling session. 204. |
-| `GET /api/v1/sites` | read_only | 200 `SiteList {sites: [Site]}`, sorted by slug. |
+| `GET /api/v1/sites` | read_only | 200 `SiteList {sites: [Site]}`, sorted by slug. Each `Site` is `{slug, name, url, created_at, file_count, bytes, port_80}`, `port_80` being true for the port 80 site. |
 | `POST /api/v1/sites` | read_write | Body `CreateSiteRequest {name}` (1 to 120 characters; otherwise 422). 201 `Site`; 400 `invalid_name`; 409 `site_exists`. |
 | `GET /api/v1/sites/{slug}` | read_only | 200 `Site`; 404. |
 | `DELETE /api/v1/sites/{slug}?confirm=` | remove_destructive | Deletes the site and every file in it. 204; 400 `confirm_mismatch` unless `confirm` equals the slug; 404. An unknown slug is 404 before a wrong `confirm` is 400. |
+| `GET /api/v1/port-80-site` | read_only | 200 `Port80Site {enabled, slug}`: `enabled` is false while the backend runs with `PAPER_BOXING_PORT_80_SITE=false`; `slug` is the port 80 site, or null when none is picked (and always while disabled). |
+| `PUT /api/v1/port-80-site` | read_write | Body `SetPort80SiteRequest {slug}` (at least 1 character; otherwise 422). Makes that site the port 80 site, replacing any earlier pick. 200 `Port80Site`; 404 `not_found` for an unknown slug; 409 `feature_disabled` while disabled, checked first. |
+| `DELETE /api/v1/port-80-site` | read_write | Clears the pick; port 80 then lists every site. Deletes nothing. 200 `Port80Site`, also when nothing was picked; 409 `feature_disabled` while disabled. |
 | `GET /api/v1/sites/{slug}/files?path=` | read_only | Lists one folder (`path` empty or absent is the root). 200 `FileListing {site, path, entries: [FileEntry]}`, folders first then files, each by name; for a folder entry `bytes` is the recursive total, `modified_at` the newest time below it and `sha256` null; 404 for a missing site or folder, except that the backend answers an empty root listing for a site whose folder is absent from the disk; 409 `not_a_folder` when `path` is a file. |
 | `PUT /api/v1/sites/{slug}/files/{path}?overwrite=false` | read_write | The raw request body is the file; missing parent folders are created. 201 `UploadResult {path, bytes, sha256, replaced: false}` for a new file, 200 with `replaced: true` when `overwrite=true` replaced one; 409 `file_exists` for an existing file without `overwrite=true`; 409 `not_a_file` when a folder is at the path; 409 `not_a_folder` when a parent segment is a file; 413 `payload_too_large` above the cap; 400 `invalid_path`; 404 for a missing site. The checks run in this order: the site (404), the path (400), the size cap (413), then the conflicts (409). `overwrite=true` where no file exists succeeds as 201 with `replaced: false`; a zero-byte body is a valid upload. A replacement is atomic: a failure leaves the old file whole. |
 | `GET /api/v1/sites/{slug}/files/{path}` | read_only | 200 with the bytes, `Content-Type` guessed from the extension (`application/octet-stream` otherwise) and `Content-Disposition: attachment; filename=...`; 404; 409 `not_a_file` for a folder. The backend may answer 206 to a `Range` request, whereas the fake answers 200 with the whole body. |
@@ -73,6 +76,8 @@ In a URL, `{path}` is a multi-segment parameter: its slashes are literal separat
 | `POST /api/v1/users/self/password` | session | Body `ChangePasswordRequest {current, new}` (`new` at least 8 characters; otherwise 422). 204; 403 `wrong_password`. Signs out the caller's other sessions; the calling session and agent tokens are untouched. |
 | `DELETE /api/v1/users/{user_id}` | session | 204; 409 `last_user` for the last account; 404. The account's tokens are deleted with it (a database cascade), so every session of the account ends and every agent token it owned stops working. A user may remove their own account when it is not the last. |
 
+Deleting the port 80 site clears the pick in the same step, so port 80 then lists every site.
+
 File operations are single-file only ([`decisions.md`](decisions.md)): there is no batch or folder upload. A client that wants a site to match a new build lists, uploads what changed and deletes what is gone.
 
 ### Tokens and sessions
@@ -85,7 +90,7 @@ A session token is issued by `login` and expires after a sliding period (`PAPER_
 
 ## MCP tools
 
-The MCP server exposes eight tools, each with a title, annotations, an `inputSchema` and an `outputSchema` generated from the models in `src/paper_boxing/mcp/schema.py`, and the specifications in `src/paper_boxing/mcp/tools.py`. A tool is listed to, and may be called by, a token whose scope reaches the tool's tier; a call from a lower scope is refused. Every failure is reported as a tool error, never as an exception the client cannot read.
+The MCP server exposes ten tools, each with a title, annotations, an `inputSchema` and an `outputSchema` generated from the models in `src/paper_boxing/mcp/schema.py`, and the specifications in `src/paper_boxing/mcp/tools.py`. A tool is listed to, and may be called by, a token whose scope reaches the tool's tier; a call from a lower scope is refused. Every failure is reported as a tool error, never as an exception the client cannot read.
 
 | Tool | Scope | Input | Output |
 |---|---|---|---|
@@ -97,6 +102,10 @@ The MCP server exposes eight tools, each with a title, annotations, an `inputSch
 | `delete_file` | remove_destructive | `{site, path}` | `{site, path, deleted: true}` |
 | `delete_folder` | remove_destructive | `{site, path, recursive=false}` | `{site, path, deleted: true}` |
 | `delete_site` | remove_destructive | `{site, confirm}` | `{slug, deleted: true}` |
+| `set_port_80_site` | read_write | `{site}` | `Port80Site {enabled, slug}` |
+| `clear_port_80_site` | read_write | none | `Port80Site {enabled, slug}` |
+
+While the backend runs with `PAPER_BOXING_PORT_80_SITE=false`, `set_port_80_site` and `clear_port_80_site` stay listed, with a notice in their descriptions that the feature is disabled, and a call is refused with `feature_disabled`. They are not hidden as a lower scope's tools are, so that an agent that remembers them learns why a call fails rather than finding no such tool. The MCP server asks the backend for the switch when an agent lists the tools.
 
 `upload_file` and `download_file` carry files up to `PAPER_BOXING_MCP_MAX_FILE_MB` (default 8 MiB, decoded); their descriptions tell the agent that a larger file goes through `PUT` and `GET /api/v1/sites/{slug}/files/{path}` with the same token.
 

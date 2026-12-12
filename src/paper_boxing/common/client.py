@@ -37,6 +37,8 @@ from paper_boxing.common.schema import (
     Health,
     LoginRequest,
     LoginResponse,
+    Port80Site,
+    SetPort80SiteRequest,
     Site,
     SiteList,
     Token,
@@ -174,6 +176,24 @@ class BackendClient:
     async def delete_site(self, token: str, slug: str, confirm: str) -> None:
         await self._request(
             "DELETE", build_path("delete_site", slug=slug), token, params={"confirm": confirm}
+        )
+
+    # ---- the port 80 site ----
+
+    async def get_port_80_site(self, token: str) -> Port80Site:
+        return Port80Site.model_validate(
+            (await self._request("GET", build_path("get_port_80_site"), token)).json()
+        )
+
+    async def set_port_80_site(self, token: str, slug: str) -> Port80Site:
+        body = SetPort80SiteRequest(slug=slug).model_dump()
+        return Port80Site.model_validate(
+            (await self._request("PUT", build_path("set_port_80_site"), token, json=body)).json()
+        )
+
+    async def clear_port_80_site(self, token: str) -> Port80Site:
+        return Port80Site.model_validate(
+            (await self._request("DELETE", build_path("clear_port_80_site"), token)).json()
         )
 
     # ---- files and folders ----

@@ -23,7 +23,7 @@ Four containers make a deployment:
 | backend | `ghcr.io/parkviewlab/paper-boxing-backend` | 35843 | the REST API; the only writer of files and of the database |
 | frontend | `ghcr.io/parkviewlab/paper-boxing-frontend` | 35840 | the web UI for people |
 | mcp | `ghcr.io/parkviewlab/paper-boxing-mcp` | 35842 | the MCP server for agents |
-| sites | `nginx:stable-alpine` | 35841 | serves the sites, read-only |
+| sites | `nginx:stable-alpine` | 35841, and 80 | serves the sites, read-only; on port 80, the port 80 site at the root, or the list of sites while none is picked |
 
 All three paper-boxing images are built from one commit and carry one version.
 
@@ -44,7 +44,7 @@ Then open `http://<host>:35840/` and sign in with the admin pair from `.env`. Fo
 
 What the deployment model assumes, stated plainly: a home lab's private LAN, plain HTTP, no TLS. Passwords and tokens travel unencrypted between the browser or the agent and the stack; there is no lockout after failed sign-ins. Safeguards against accidents are part of paper-boxing (path containment, overwrite and delete intent, token scopes); measures against strangers are not, and it is not for the public internet.
 
-Links inside a site work when they are relative to the site; a link from the host root such as `/css/x.css` does not, because every site lives under `/<site>/`.
+Links inside a site work when they are relative to the site; a link from the host root such as `/css/x.css` does not work on port 35841, because every site lives under `/<site>/` there; it does work on port 80 for the port 80 site, which is served at the root.
 
 ## Endpoints
 
@@ -56,6 +56,8 @@ MCP server, port 35842: `POST /mcp` (Streamable HTTP; `GET` and `DELETE` answer 
 
 Site server, port 35841: `GET /<site>/...`, the files as uploaded. A folder with no `index.html` shows nginx's listing. Source code, configuration, data and plain-text files, and a file with no extension, are served as `text/plain` so the browser displays them rather than downloading them; an extension in no table keeps nginx's stock `application/octet-stream`, so an archive or a font downloads as before. The groups are named in [`docs/architecture.md`](docs/architecture.md#the-site-server), the compose file's `types` block is the list, and `tests/_site_server_types.py` is the check on it.
 
+Site server, port 80: the port 80 site, served at the root (`GET /...`) exactly as on port 35841; while no site is picked, the list of every site. A site is picked by the Port 80 check box on its card in the UI, which acts as a radio button, or by the MCP tools `set_port_80_site` and `clear_port_80_site`.
+
 `/health` returns `{ok, version, uptime_seconds}` on all three services.
 
 ## MCP tools
@@ -64,7 +66,7 @@ An agent connects with an agent token created in the UI; the token's scope decid
 
 Read only (`read_only`):
 
-- `list_sites()`: every site with its URL, file count and bytes.
+- `list_sites()`: every site with its URL, file count and bytes, and `port_80`, true for the port 80 site.
 - `list_files(site, path="")`: one folder, folders first then files, with sizes, modification times and sha256.
 - `download_file(site, path)`: the file as base64 with its sha256 and content type.
 
@@ -72,6 +74,8 @@ Read and write (`read_write`), adds:
 
 - `create_site(name)`: a site; the slug is derived from the name and never changes.
 - `upload_file(site, path, content_base64, overwrite=false)`: one file, creating parent folders; an existing file is refused without `overwrite`.
+- `set_port_80_site(site)`: makes the site the port 80 site, also served at the root of port 80; one site at a time, and a new pick replaces the old.
+- `clear_port_80_site()`: clears the pick; port 80 then lists every site. Deletes nothing.
 
 Remove and destructive (`remove_destructive`), adds:
 
@@ -90,12 +94,13 @@ Backend:
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `35843` | listen port |
-| `PAPER_BOXING_DATA_DIR` | `./data` (image: `/data`) | the volume: `sites/`, `staging/`, `paper-boxing.sqlite3` |
+| `PAPER_BOXING_DATA_DIR` | `./data` (image: `/data`) | the volume: `sites/`, `staging/`, `paper-boxing.sqlite3`, and the `port-80-site` link |
 | `PAPER_BOXING_PUBLIC_SITES_URL` | `http://127.0.0.1:35841` | the site server's address as people and links reach it; every site's URL is built from it |
 | `PAPER_BOXING_ADMIN_USERNAME` | unset in code; `admin` in the compose file | the first account, created only when no account exists, under the rules of any account (`POST /api/v1/users` in [`docs/api.md`](docs/api.md#routes)) |
 | `PAPER_BOXING_ADMIN_PASSWORD` | unset | its password, under the same rules as any account's ([`docs/api.md`](docs/api.md#routes)); ignored once an account exists. While no account exists, an invalid pair stops the backend from starting, and an unset pair lets it start with a logged warning and nobody able to sign in |
 | `PAPER_BOXING_MAX_UPLOAD_MB` | `200` | size cap of one uploaded file, in MiB; at least 1 |
 | `PAPER_BOXING_SESSION_DAYS` | `14` | sliding expiry of a UI session, in days; at least 1 |
+| `PAPER_BOXING_PORT_80_SITE` | `true` | the port 80 site: one site, picked by a check box on its card or by an agent, also served at the root of port 80; `false` turns it off ([`docs/architecture.md`](docs/architecture.md#the-port-80-site)) |
 
 Frontend:
 
