@@ -52,8 +52,11 @@ class Port80:
     """The pick of the port 80 site, kept as the link at `link`, which sits in the data directory beside
     `sites/`."""
 
-    def __init__(self, link: Path, *, enabled: bool, db: Database, locks: SiteLocks) -> None:
+    def __init__(
+        self, link: Path, staging_dir: Path, *, enabled: bool, db: Database, locks: SiteLocks
+    ) -> None:
         self._link = link
+        self._staging_dir = staging_dir
         self._enabled = enabled
         self._db = db
         self._site_locks = locks
@@ -98,8 +101,10 @@ class Port80:
     # ---- writing ----
 
     def _point_at(self, target: str) -> None:
-        """Replace the link with one to `target`, relative to the data directory, in one rename."""
-        temporary = self._link.with_name(f".{self._link.name}.{secrets.token_hex(4)}.tmp")
+        """Replace the link with one to `target`, relative to the data directory, in one rename. The new link
+        is made in staging, on the same filesystem, so a crash before the rename leaves it where start-up
+        clears it; its target, written as text, resolves from wherever the link ends up."""
+        temporary = self._staging_dir / f"{self._link.name}.{secrets.token_hex(4)}.tmp"
         os.symlink(target, temporary)
         try:
             os.replace(temporary, self._link)

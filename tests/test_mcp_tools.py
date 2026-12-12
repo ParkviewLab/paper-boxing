@@ -516,7 +516,11 @@ def test_disabled_port_80_tools_are_listed_with_the_notice_and_refused(
         for name in ("set_port_80_site", "clear_port_80_site"):
             assert "Disabled" in tools[name] and "PAPER_BOXING_PORT_80_SITE=false" in tools[name]
         assert "Disabled" not in tools["list_sites"]
-        for name, arguments in (("set_port_80_site", {"site": slug}), ("clear_port_80_site", {})):
+        for name, arguments in (
+            ("set_port_80_site", {"site": slug}),
+            ("set_port_80_site", {"site": "Not A Slug"}),  # disabled is said first, as on REST
+            ("clear_port_80_site", {}),
+        ):
             refused = _error(call_tool(mcp_client, name, arguments, token=rw))
             assert refused["code"] == "feature_disabled"
             assert "PAPER_BOXING_PORT_80_SITE=false" in refused["message"]

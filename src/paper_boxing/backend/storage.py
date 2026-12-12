@@ -253,6 +253,11 @@ class Storage:
     async def delete_site(self, slug: str) -> None:
         """Under the site's lock, move its folder into staging in one rename (so nginx stops serving it
         at once) and delete its row, which takes its file index with it; then remove the parked folder."""
+        await self.remove_parked(await self.park_site(slug))
+
+    async def park_site(self, slug: str) -> Path | None:
+        """The locked half of `delete_site`: park the folder in staging and delete the row. Returns the
+        parked folder, for `remove_parked`, or None when the site had no folder on disk."""
         parked: Path | None = None
         async with self.locks.hold(slug):
             root = self.site_dir(slug)
@@ -260,6 +265,10 @@ class Storage:
                 parked = self._staging_dir / f"{slug}.deleting-{secrets.token_hex(4)}"
                 os.replace(root, parked)
             self._db.delete_site(slug)
+        return parked
+
+    async def remove_parked(self, parked: Path | None) -> None:
+        """The unlocked half of `delete_site`: remove a parked folder, which nothing serves any more."""
         if parked is None:
             return
         if kind_of(parked) is Kind.FOLDER:

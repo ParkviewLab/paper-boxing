@@ -71,7 +71,13 @@ def create_app(
                 config.sites_dir, config.staging_dir, max_upload_bytes=config.max_upload_bytes, db=db
             )
             storage.clean_staging()
-            port80 = Port80(config.port_80_link, enabled=config.port_80_site, db=db, locks=storage.locks)
+            port80 = Port80(
+                config.port_80_link,
+                config.staging_dir,
+                enabled=config.port_80_site,
+                db=db,
+                locks=storage.locks,
+            )
             port80.reconcile()
             accounts = Accounts(db, app_clock, session_days=config.session_days, hasher=password_hasher)
             accounts.bootstrap(config.admin_username, config.admin_password)

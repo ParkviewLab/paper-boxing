@@ -128,10 +128,13 @@ def _site(backend: Backend, slug: str) -> SiteRow:
     return site
 
 
-def _public_site(backend: Backend, site: SiteRow, picked: str | None = None) -> Site:
-    """The site as the contract gives it; `picked` is the port 80 site's slug, read once by a caller that
-    lists several sites, and read here otherwise."""
-    if picked is None:
+_UNREAD = object()
+
+
+def _public_site(backend: Backend, site: SiteRow, picked: str | object | None = _UNREAD) -> Site:
+    """The site as the contract gives it; `picked` is the port 80 site's slug (None for no pick), read once
+    by a caller that lists several sites, and read here otherwise."""
+    if picked is _UNREAD:
         picked = backend.port80.picked()
     file_count, size = backend.storage.site_totals(site.slug)
     return Site(
@@ -234,9 +237,10 @@ def register_routes(app: FastAPI) -> None:
         site = _site(backend, slug)
         if confirm != site.slug:
             raise ApiError(400, ErrorCode.CONFIRM_MISMATCH, f"pass ?confirm={site.slug} to delete the site")
-        async with backend.port80.hold():  # the pick lock first, then the site's lock in delete_site
-            await backend.storage.delete_site(site.slug)
+        async with backend.port80.hold():  # the pick lock first, then the site's lock in park_site
+            parked = await backend.storage.park_site(site.slug)
             backend.port80.forget_if_picked(site.slug)
+        await backend.storage.remove_parked(parked)  # with no lock held, so a large site delays no pick
         audit(request, "delete_site", site=site.slug)
         return Response(status_code=204)
 

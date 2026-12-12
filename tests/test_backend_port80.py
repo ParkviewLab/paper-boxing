@@ -50,6 +50,15 @@ def test_a_pick_points_the_link_at_the_site_and_a_clear_points_it_back(tmp_path:
         assert _leftovers(data) == []
 
 
+def test_a_temporary_link_left_by_a_crash_is_cleared_at_start_up(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    (data / "staging").mkdir(parents=True)
+    os.symlink("sites/gone", data / "staging" / "port-80-site.deadbeef.tmp")
+    with _client(data):
+        assert list((data / "staging").iterdir()) == []
+        assert os.readlink(_link(data)) == "sites"
+
+
 def test_the_pick_survives_a_restart(tmp_path: Path) -> None:
     data = tmp_path / "data"
     with _client(data) as c:

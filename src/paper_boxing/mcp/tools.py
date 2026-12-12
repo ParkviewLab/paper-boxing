@@ -231,7 +231,8 @@ async def delete_site(ctx: ToolContext, args: schema.DeleteSiteInput) -> schema.
 
 
 async def set_port_80_site(ctx: ToolContext, args: schema.SetPort80SiteInput) -> schema.Port80Site:
-    return await ctx.backend.set_port_80_site(ctx.bearer, _slug(args.site))
+    # The slug is left to the backend, which checks whether the feature is disabled first, as on REST.
+    return await ctx.backend.set_port_80_site(ctx.bearer, args.site)
 
 
 async def clear_port_80_site(ctx: ToolContext, args: schema.ClearPort80SiteInput) -> schema.Port80Site:
